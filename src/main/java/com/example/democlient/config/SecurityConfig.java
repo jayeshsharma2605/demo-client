@@ -1,6 +1,7 @@
 package com.example.democlient.config;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
@@ -8,6 +9,8 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProvider;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
+import org.springframework.security.oauth2.client.RefreshTokenOAuth2AuthorizedClientProvider;
+import org.springframework.security.oauth2.client.oidc.authentication.OidcAuthorizedClientRefreshedEventListener;
 import org.springframework.security.oauth2.client.oidc.web.logout.OidcClientInitiatedLogoutSuccessHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
@@ -65,18 +68,34 @@ public class SecurityConfig {
         return handler;
     }
 
-    /** Gets a valid access token for the logged-in user: uses the current one, or refreshes it when expired. */
+    /**
+     * Gets a valid access token for the logged-in user: uses the current one, or refreshes it when expired.
+     *
+     * A refresh also returns a NEW ID token, and auth-server forgets the old one. The refresh provider
+     * therefore announces every refresh (an event), and OidcAuthorizedClientRefreshedEventListener below
+     * puts the new ID token into the logged-in user. Without this, logout would send the OLD ID token as
+     * id_token_hint and auth-server would answer "invalid_token": single logout breaks after the first refresh.
+     */
     @Bean
     public OAuth2AuthorizedClientManager authorizedClientManager(ClientRegistrationRepository registrations,
-                                                                 OAuth2AuthorizedClientRepository authorizedClients) {
+                                                                 OAuth2AuthorizedClientRepository authorizedClients,
+                                                                 ApplicationEventPublisher events) {
+        RefreshTokenOAuth2AuthorizedClientProvider refresh = new RefreshTokenOAuth2AuthorizedClientProvider();
+        refresh.setApplicationEventPublisher(events);
         OAuth2AuthorizedClientProvider provider = OAuth2AuthorizedClientProviderBuilder.builder()
                 .authorizationCode()
-                .refreshToken()          // access token (nearly) expired -> refresh_token grant at /oauth2/token
+                .provider(refresh)       // access token (nearly) expired -> refresh_token grant at /oauth2/token
                 .build();
         DefaultOAuth2AuthorizedClientManager manager =
                 new DefaultOAuth2AuthorizedClientManager(registrations, authorizedClients);
         manager.setAuthorizedClientProvider(provider);
         return manager;
+    }
+
+    /** After a refresh: replaces the user's ID token with the new one (so logout sends a token auth-server knows). */
+    @Bean
+    public OidcAuthorizedClientRefreshedEventListener oidcAuthorizedClientRefreshedEventListener() {
+        return new OidcAuthorizedClientRefreshedEventListener();
     }
 
     /** Calls the student API with the user's access token (refreshed automatically when needed). */
