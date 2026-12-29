@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>demo-client · SSO test</title>
+    <style>
+        body { font-family: -apple-system, system-ui, sans-serif; max-width: 760px; margin: 40px auto; color: #222; }
+        h1 { font-size: 22px; } h2 { font-size: 16px; margin-top: 28px; }
+        table { border-collapse: collapse; } td { padding: 4px 12px 4px 0; vertical-align: top; }
+        td:first-child { color: #666; } code, pre { background: #f4f4f4; padding: 2px 6px; border-radius: 4px; }
+        pre { padding: 12px; white-space: pre-wrap; word-break: break-all; }
+        nav a { margin-right: 16px; } button { padding: 6px 14px; }
+    </style>
+</head>
+<body>
+<h1>demo-client <small style="color:#888">— a second app using auth-server</small></h1>
+
+<div th:if="${user == null}">
+    <p>You are not logged in to this app.</p>
+    <p><a href="/oauth2/authorization/idp">Log in with auth-server</a></p>
+    <p style="color:#666">If you are already logged in at auth-server (for example from Postman in the same browser),
+        you will come straight back without a password: that is single sign-on.</p>
+</div>
+
+<div th:if="${user != null}">
+    <nav>
+        <a href="/">Me</a> <a href="/tokens">Tokens</a> <a href="/students">Call student-api</a>
+    </nav>
+
+    <h2>Logged in as (from the ID token)</h2>
+    <table>
+        <tr><td>sub</td><td><code th:text="${user.subject}"></code></td></tr>
+        <tr><td>name</td><td th:text="${user.fullName}"></td></tr>
+        <tr><td>email</td><td th:text="${user.email}"></td></tr>
+        <tr><td>email_verified</td><td th:text="${user.emailVerified}"></td></tr>
+        <tr><td>issuer</td><td th:text="${user.issuer}"></td></tr>
+        <tr><td>logged in at</td><td th:text="${user.authenticatedAt}"></td></tr>
+    </table>
+
+    <div th:if="${accessTail != null}">
+        <h2>Tokens (reload this page after ~1 minute to see a refresh)</h2>
+        <table>
+            <tr><td>access token</td><td><code th:text="${accessTail}"></code></td></tr>
+            <tr><td>issued / expires</td><td th:text="${accessIssued} + '  →  ' + ${accessExpires}"></td></tr>
+            <tr><td>seconds left</td><td th:text="${accessSecondsLeft}"></td></tr>
+            <tr><td>scopes</td><td th:text="${scopes}"></td></tr>
+            <tr><td>refresh token</td><td><code th:text="${refreshTail}"></code></td></tr>
+            <tr><td>refresh issued</td><td th:text="${refreshIssued}"></td></tr>
+        </table>
+        <p style="color:#666">When the access token is about to expire, Spring uses the refresh token to get a new pair.
+            auth-server rotates: BOTH tails change.</p>
+    </div>
+
+    <div th:if="${apiStatus != null}">
+        <h2>GET student-api /students</h2>
+        <p>Status: <b th:text="${apiStatus}"></b></p>
+        <pre th:text="${apiBody}"></pre>
+    </div>
+
+    <h2>Log out</h2>
+    <form th:action="@{/logout}" method="post">
+        <button type="submit">Log out (this app AND auth-server)</button>
+    </form>
+</div>
+</body>
+</html>
